@@ -1,0 +1,32 @@
+# 参考配置（load-balance 组）
+
+```yaml
+# type: load-balance 的代理组，在官方选项外可使用以下 4 个可选参数；
+# 全部不填时行为与官方完全一致。
+- name: "load-balance"
+  type: load-balance
+  strategy: consistent-hashing   # 支持 consistent-hashing / round-robin / sticky-sessions
+  url: "https://cp.cloudflare.com/generate_204"
+  interval: 300
+
+  max-delay: 300                 # 可选，毫秒；0/不填 = 关闭
+  lowest-delay-count: 10         # 可选，只派给延迟最低的 K 个有记录的存活节点；0/不填 = 关闭
+  lowest-delay-ttl: 5            # 可选，秒；排名缓存刷新间隔，0/不填 = 默认 5
+  strict: false                  # 可选；false = 无合格节点退回官方行为，true = 严格
+
+  # strict: true 时建议显式配置一个非直连兜底（默认 COMPATIBLE 实际是 Direct，会直连泄漏）：
+  # empty-fallback: REJECT
+
+  proxies:
+    - ss1
+    - ss2
+    - vmess1
+```
+
+## 组合规则摘要
+
+- **关闭**：`max-delay == 0` 且 `lowest-delay-count == 0` 时原样返回官方策略函数，无额外开销、行为完全一致。
+- **交集**：两者同时开启时，节点必须同时满足 `delay <= max-delay`，并且属于延迟最低的 K 个。
+- **top-K 候选**：只有“存活且对该 `url` 有测速记录”的节点参与排名（`LastDelayForTestUrl != 0xffff`）；按延迟升序、相同延迟按组内下标升序；**不足 K 个只取有记录的节点，不补位**。
+- **无合格节点**（启动尚无测速数据、全部超阈值、全部无记录等）：`strict: false` 用原始节点跑官方策略；`strict: true` 返回组的 `empty-fallback`。
+- **TTL**：`lowest-delay-ttl` 只作用于 top-K 排名快照；`max-delay` 与存活判断每次派发实时读取。
