@@ -114,11 +114,15 @@ go test ./adapter/outboundgroup/ -run 'TestDelayFilter|TestLoadBalance' -count=1
 go vet ./adapter/outboundgroup/
 go build ./...
 
-# 按官方 Makefile 风格构建本地二进制（保留官方名 mihomo；按用户平台选择 amd64/arm64）
+# 按官方 Makefile/CI 风格构建本地二进制（保留官方名 mihomo；默认 GOAMD64=v3，老 CPU 用 GOAMD64=v1）
 VERSION=$(git describe --tags)
-CGO_ENABLED=0 go build -tags with_gvisor -trimpath \
-  -ldflags "-X github.com/metacubex/mihomo/constant.Version=${VERSION}" \
+BUILDTIME=$(date -u)
+CGO_ENABLED=0 GOAMD64=v3 go build -tags with_gvisor -trimpath \
+  -ldflags "-X 'github.com/metacubex/mihomo/constant.Version=${VERSION}' \
+    -X 'github.com/metacubex/mihomo/constant.BuildTime=${BUILDTIME}' \
+    -w -s -buildid=" \
   -o mihomo .
+# 注意：-w -s -buildid= 不可省略，否则会保留调试信息/符号表，体积约 90M；官方方式约 64M
 # 配置冒烟（-t 为官方配置测试参数）：
 ./mihomo -t -f <用户的 config.yaml>
 ```
